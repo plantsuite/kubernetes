@@ -24,4 +24,4 @@ generatorOptions:
 
 images:
   - name: plantsuite.azurecr.io/plantsuite-entities
-    newTag: 0.39.0
+    newTag: 0.40.0
