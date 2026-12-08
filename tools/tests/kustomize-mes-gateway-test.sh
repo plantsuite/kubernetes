@@ -43,6 +43,14 @@ for svc in "${services[@]}"; do
         || fail "$path missing appsettings_PortalUrl=https://portal.plantsuite.local"
     fi
 
+    if [[ "$svc" == "mes" ]]; then
+      for link in 'appsettings_WdUrl: https://wd-ui.plantsuite.local' \
+        'appsettings_WorkflowsUrl: https://workflows-ui.plantsuite.local' \
+        'appsettings_GatewayUrl: https://gateway-ui.plantsuite.local'; do
+        echo "$rendered" | grep -qF "$link" || fail "$path missing $link"
+      done
+    fi
+
     if echo "$rendered" | grep -Eq 'mes\.dev|\.dev\.plantsuite\.com|mqttdev\.plantsuite\.com'; then
       fail "$path contains legacy dev hosts"
     fi

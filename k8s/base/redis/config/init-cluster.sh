@@ -103,12 +103,41 @@ wait_for_initial_cluster_state() {
 }
 
 # ---------------------------------------------------------------------------
+# remeet_known_peers — reconecta peers já conhecidos cujo IP mudou.
+# nodes.conf guarda peers por IP; quando vários pods reiniciam juntos (scale 0→N,
+# restart dos nós) todos voltam com IP novo e o gossip não se reencontra sozinho.
+# Resolve cada pod pelo DNS do headless service e faz CLUSTER MEET no IP atual,
+# apenas para node IDs que já estão no nodes.conf local (nunca une cluster alheio).
+# ---------------------------------------------------------------------------
+remeet_known_peers() {
+  _known=$(redis-cli -h localhost -p 6379 cluster nodes 2>/dev/null || true)
+  _p=0
+  while [ "${_p}" -lt "${REPLICAS}" ]; do
+    if [ "${_p}" != "${ORDINAL}" ]; then
+      _self=$(redis-cli -h "$(node_fqdn "${_p}")" -p 6379 cluster nodes 2>/dev/null \
+        | awk '/myself/{print $1, $2; exit}' || true)
+      _pid=${_self%% *}
+      _pip=${_self#* }
+      _pip=${_pip%%:*}
+      if [ -n "${_self}" ] && [ -n "${_pid}" ] && [ -n "${_pip}" ] \
+        && printf '%s\n' "${_known}" | grep -q "^${_pid} " \
+        && ! printf '%s\n' "${_known}" | grep -q "^${_pid} ${_pip}:"; then
+        echo "[init-cluster] Peer ordinal ${_p} (${_pid}) now at ${_pip} — CLUSTER MEET."
+        redis-cli -h localhost -p 6379 cluster meet "${_pip}" 6379 16379 >/dev/null 2>&1 || true
+      fi
+    fi
+    _p=$(( _p + 1 ))
+  done
+}
+
+# ---------------------------------------------------------------------------
 # wait_for_cluster_ok — 30 × 5 s = 150 s max (gossip recovery after transient fail)
 # ---------------------------------------------------------------------------
 wait_for_cluster_ok() {
   echo "[init-cluster] Waiting for cluster_state=ok (gossip recovery, up to 150 s)..."
   _i=0
   while [ "${_i}" -lt 30 ]; do
+    remeet_known_peers
     _st=$(get_cluster_state)
     if [ "${_st}" = "ok" ]; then
       echo "[init-cluster] cluster_state=ok achieved after $(( _i * 5 )) s."
@@ -214,11 +243,30 @@ any_node_has_existing_cluster() {
 # ---------------------------------------------------------------------------
 # cleanup_stale_nodes — CLUSTER FORGET fail|noaddr nodes on ALL reachable peers.
 # Runs on every reachable peer to prevent gossip re-propagation of stale entries.
+# Só esquece IDs que não pertencem a nenhum pod atual da StatefulSet; se algum pod
+# está inacessível, não dá para distinguir "reiniciando" de "obsoleto" e nada é esquecido.
 # ---------------------------------------------------------------------------
 cleanup_stale_nodes() {
   echo "[init-cluster] cleanup_stale_nodes: scanning for fail/noaddr entries..."
-  _stale=$(redis-cli -h localhost -p 6379 cluster nodes 2>/dev/null \
-    | grep -E '(fail|noaddr)' | awk '{print $1}' || true)
+  _live=""
+  _i=0
+  while [ "${_i}" -lt "${REPLICAS}" ]; do
+    _id=$(redis-cli -h "$(node_fqdn "${_i}")" -p 6379 cluster myid 2>/dev/null | tr -d '[:space:]')
+    if [ -z "${_id}" ]; then
+      echo "[init-cluster] Ordinal ${_i} unreachable — skipping stale cleanup."
+      return 0
+    fi
+    _live="${_live} ${_id}"
+    _i=$(( _i + 1 ))
+  done
+  _stale=""
+  for _id in $(redis-cli -h localhost -p 6379 cluster nodes 2>/dev/null \
+    | grep -E '(fail|noaddr)' | awk '{print $1}' || true); do
+    case " ${_live} " in
+      *" ${_id} "*) ;;
+      *) _stale="${_stale} ${_id}" ;;
+    esac
+  done
   if [ -z "${_stale}" ]; then
     echo "[init-cluster] No stale nodes found."
     return 0
@@ -432,13 +480,67 @@ bootstrap_cluster() {
 }
 
 # ---------------------------------------------------------------------------
+# reclaim_master_role — um ordinal master (0..PRIMARIES-1) que voltou de um restart
+# como réplica (sua réplica foi promovida enquanto estava fora) retoma o papel via
+# CLUSTER FAILOVER coordenado, só depois de a réplica terminar o sync (sem perda de
+# escrita). FORCE apenas se o cluster já marcou o master atual como FAIL.
+# Sem isso a readiness, que exige papel fixo por ordinal, nunca passa.
+# ---------------------------------------------------------------------------
+replication_field() {
+  printf '%s\n' "${_repl}" | awk -F: -v k="$1" '$1==k{gsub(/\r/, "", $2); print $2}'
+}
+
+reclaim_master_role() {
+  [ "${ORDINAL}" -lt "${PRIMARIES}" ] || return 0
+  _role=$(redis-cli -h localhost -p 6379 role 2>/dev/null | head -n 1 | tr -d '[:space:]')
+  [ "${_role}" = "slave" ] || return 0
+  echo "[init-cluster] Master ordinal ${ORDINAL} came back as replica — reclaiming master role..."
+  _i=0
+  while [ "${_i}" -lt 60 ]; do
+    _repl=$(redis-cli -h localhost -p 6379 info replication 2>/dev/null || true)
+    _nodes=$(redis-cli -h localhost -p 6379 cluster nodes 2>/dev/null || true)
+    _mid=$(printf '%s\n' "${_nodes}" | awk '/myself/{print $4; exit}')
+    _mflags=$(printf '%s\n' "${_nodes}" | awk -v id="${_mid}" '$1==id{print $3; exit}')
+    if [ "$(replication_field master_link_status)" = "up" ] \
+      && [ "$(replication_field master_sync_in_progress)" = "0" ]; then
+      if [ $(( _i % 5 )) -eq 0 ]; then
+        echo "[init-cluster] Replica in sync — CLUSTER FAILOVER."
+        redis-cli -h localhost -p 6379 cluster failover >/dev/null 2>&1 || true
+      fi
+    else
+      # FORCE só quando o cluster já marcou o master como FAIL (consenso dos masters
+      # após cluster-node-timeout), não por uma falha pontual de conexão.
+      case ",${_mflags}," in
+        *,fail,*)
+          echo "[init-cluster] Current master ${_mid} flagged FAIL — CLUSTER FAILOVER FORCE."
+          redis-cli -h localhost -p 6379 cluster failover force >/dev/null 2>&1 || true
+          ;;
+      esac
+    fi
+    sleep 2
+    _role=$(redis-cli -h localhost -p 6379 role 2>/dev/null | head -n 1 | tr -d '[:space:]')
+    if [ "${_role}" = "master" ]; then
+      echo "[init-cluster] Ordinal ${ORDINAL} is master again."
+      return 0
+    fi
+    _i=$(( _i + 1 ))
+  done
+  echo "[init-cluster] WARN: ordinal ${ORDINAL} still replica after 120 s; run CLUSTER FAILOVER manually."
+  return 1
+}
+
+# ---------------------------------------------------------------------------
 # _member_exit — common confirmed-member exit path
 # ---------------------------------------------------------------------------
 _member_exit() {
   echo "[init-cluster] Node is a confirmed cluster member."
-  verify_replica_assignment
+  reclaim_master_role       || true
+  # Topologia fora do esperado não derruba o pod (CrashLoop → CLUSTERDOWN); o redis-healer
+  # corrige a inversão master/réplica depois (mesmo critério do GitOps 0955edc6).
+  verify_replica_assignment || echo "[init-cluster] WARN: replica assignment not yet as intended."
   if [ "${ORDINAL}" = "0" ]; then
-    verify_replica_topology
+    # Uma réplica fora do ar não deve derrubar o ordinal-0 em CrashLoop.
+    verify_replica_topology || echo "[init-cluster] WARN: replica topology not yet as intended."
   fi
   verify_slot_coverage      || true
   cleanup_stale_nodes       || true
@@ -457,7 +559,7 @@ _join_and_exit() {
     join_as_primary
   fi
   sleep 3
-  verify_replica_assignment
+  verify_replica_assignment || echo "[init-cluster] WARN: replica assignment not yet as intended."
   verify_slot_coverage      || true
   cleanup_stale_nodes       || true
   echo "[init-cluster] Join complete — exiting 0."
@@ -496,8 +598,15 @@ case "${CLUSTER_STATE}" in
       # B.1 — nodes.conf tem entradas de peer → falha transitória (aguardar gossip).
       # Do NOT bootstrap. Do NOT call CLUSTER RESET SOFT.
       echo "[init-cluster] PATH B.1: nodes.conf has known peers — treating as transient failure."
-      _reachable=$(count_reachable_masters)
       _quorum=$(( PRIMARIES / 2 + 1 ))
+      # Em restart simultâneo (scale 0→N) os peers sobem junto: aguarda até 60 s.
+      _w=0
+      _reachable=$(count_reachable_masters)
+      while [ "${_reachable}" -lt "${_quorum}" ] && [ "${_w}" -lt 30 ]; do
+        sleep 2
+        _reachable=$(count_reachable_masters)
+        _w=$(( _w + 1 ))
+      done
       echo "[init-cluster] Reachable master-ordinals=${_reachable}, quorum=${_quorum}"
 
       if [ "${_reachable}" -ge "${_quorum}" ]; then

@@ -56,7 +56,8 @@ spec:
 
     # Client Público (autenticação do usuário)
     clients:
-      - clientId: ps-iot-portal
+      - id: 7fec73a0-2f8e-4d3f-9cc2-9b19de91b8a0
+        clientId: ps-iot-portal
         name: PlantSuite Portal Public Client
         description: Public client for user authentication
         enabled: true

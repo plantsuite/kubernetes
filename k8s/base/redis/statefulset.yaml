@@ -5,6 +5,7 @@ metadata:
 spec:
   serviceName: redis-nodes
   replicas: 6
+  # Parallel no on-prem (ADR-0020); o instalador migra STS antigos OrderedReady.
   podManagementPolicy: Parallel
   template:
     spec:
@@ -20,6 +21,7 @@ spec:
           # Inicializa permissões de /data como root antes de redis-server iniciar
           securityContext:
             runAsUser: 0
+            allowPrivilegeEscalation: false
           volumeMounts:
             - name: data
               mountPath: /data
@@ -48,6 +50,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+          securityContext:
+            allowPrivilegeEscalation: false
           volumeMounts:
             - name: shared
               mountPath: /shared
@@ -67,6 +71,8 @@ spec:
               . /shared/replicas.env 2>/dev/null || REPLICAS=6
               export REPLICAS
               sh /scripts/init-config.sh
+          securityContext:
+            allowPrivilegeEscalation: false
           volumeMounts:
             - name: shared
               mountPath: /shared
@@ -177,6 +183,7 @@ spec:
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000
+            allowPrivilegeEscalation: false
           lifecycle:
             preStop:
               exec:
@@ -264,7 +271,23 @@ spec:
           # Mesma imagem do container principal: contém redis-cli sem precisar instalar nada.
           # redis-server não é invocado — apenas redis-cli e kubectl (via script).
           image: redis:8.6.0-alpine
-          command: ["/bin/sh", "/scripts/redis-healer.sh"]
+          # Segura o healer até o cluster existir: com podManagementPolicy Parallel ele faria
+          # CLUSTER MEET nos peers antes de o ordinal 0 rodar `redis-cli --cluster create`,
+          # que falharia com "is not empty". Mesmo gate do overlay oke-production do GitOps.
+          command:
+            - /bin/sh
+            - -c
+            - |
+              # Standalone (REPLICAS<=1) não tem cluster: o healer fica ocioso sozinho.
+              . /shared/replicas.env 2>/dev/null || REPLICAS=6
+              [ "${REPLICAS:-6}" -le 1 ] && exec /bin/sh /scripts/redis-healer.sh
+              while :; do
+                slots=$(redis-cli -h localhost -p 6379 cluster info 2>/dev/null | tr -d '\r' | awk -F: '/^cluster_slots_assigned:/{print $2}')
+                [ "${slots:-0}" -gt 0 ] 2>/dev/null && break
+                echo "[healer-gate] waiting for cluster_slots_assigned > 0 (got ${slots:-none})"
+                sleep 5
+              done
+              exec /bin/sh /scripts/redis-healer.sh
           env:
             - name: HOSTNAME
               valueFrom:
@@ -295,6 +318,7 @@ spec:
             runAsUser: 65534
             runAsNonRoot: true
             readOnlyRootFilesystem: false
+            allowPrivilegeEscalation: false
       volumes:
         - name: shared
           emptyDir: {}

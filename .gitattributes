@@ -1,0 +1,3 @@
+# Força LF no checkout (inclusive Git for Windows com core.autocrlf=true):
+# scripts, configs e manifests rodam em Linux (pods, Git Bash) e quebram com CRLF.
+* text=auto eol=lf
