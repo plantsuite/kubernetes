@@ -71,6 +71,7 @@ spec:
           - "https://dashboards.plantsuite.local/*"
           - "https://devices.plantsuite.local/*"
           - "https://entities.plantsuite.local/*"
+          - "https://gb.plantsuite.local/*"
           - "https://mes.plantsuite.local/*"
           - "https://notifications.plantsuite.local/*"
           - "https://portal.plantsuite.local/*"

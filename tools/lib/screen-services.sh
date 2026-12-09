@@ -10,16 +10,16 @@ source "$SCRIPT_DIR/common/tui.sh"
 # Ordenado alfabeticamente.
 declare -a SVC_NAMES=(
     "alarms" "controlstations" "dashboards" "devices" "entities"
-    "gateway" "mes" "notifications" "portal" "production"
-    "queries" "spc" "tenants" "timeseries-buffer" "timeseries-mqtt"
-    "wd" "workflows"
+    "gateway" "golden-batch" "mes" "notifications" "portal"
+    "production" "queries" "spc" "tenants" "timeseries-buffer"
+    "timeseries-mqtt" "wd" "workflows"
 )
 
 declare -a SVC_GROUP=(
     "IoT" "MES" "IoT" "IoT" "IoT"
-    "IoT" "MES" "IoT" "IoT" "MES"
-    "IoT" "IoT" "IoT" "IoT" "IoT"
-    "MES" "IoT"
+    "IoT" "IoT" "MES" "IoT" "IoT"
+    "MES" "IoT" "IoT" "IoT" "IoT"
+    "IoT" "MES" "IoT"
 )
 
 SVC_COUNT=${#SVC_NAMES[@]}

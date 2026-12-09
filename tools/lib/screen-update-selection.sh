@@ -25,9 +25,9 @@ UPD_INFRA_COUNT=0
 
 declare -a UPD_SVC_NAMES=(
   "alarms" "controlstations" "dashboards" "devices" "entities"
-  "gateway" "mes" "notifications" "portal" "production"
-  "queries" "spc" "tenants" "timeseries-buffer" "timeseries-mqtt"
-  "wd" "workflows"
+  "gateway" "golden-batch" "mes" "notifications" "portal"
+  "production" "queries" "spc" "tenants" "timeseries-buffer"
+  "timeseries-mqtt" "wd" "workflows"
 )
 declare -a UPD_SVC_STATE=()
 declare -a UPD_SVC_ACTION=() # 0=noop, 1=apply, 2=delete

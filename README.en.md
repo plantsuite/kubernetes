@@ -130,6 +130,7 @@ After installation, services are exposed via Istio Gateway with the following do
 - **API Notifications**: `notifications.plantsuite.local`
 - **API Alarms**: `alarms.plantsuite.local`
 - **API SPC**: `spc.plantsuite.local`
+- **API Golden Batch**: `gb.plantsuite.local`
 - **API Timeseries**: `timeseries.plantsuite.local`
 - **API Workflows**: `workflows.plantsuite.local`
 - **Workflows UI**: `workflows-ui.plantsuite.local`
@@ -165,6 +166,7 @@ Add entries to the `/etc/hosts` file (Linux/macOS) or `C:\Windows\System32\drive
 <INGRESS_IP> dashboards.plantsuite.local
 <INGRESS_IP> devices.plantsuite.local
 <INGRESS_IP> entities.plantsuite.local
+<INGRESS_IP> gb.plantsuite.local
 <INGRESS_IP> mes.plantsuite.local
 <INGRESS_IP> mqtt.plantsuite.local
 <INGRESS_IP> notifications.plantsuite.local
