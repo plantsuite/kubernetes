@@ -24,4 +24,4 @@ generatorOptions:
 
 images:
   - name: plantsuite.azurecr.io/plantsuite-golden-batch
-    newTag: 0.2.0
+    newTag: 0.2.1
