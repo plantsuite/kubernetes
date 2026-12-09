@@ -1,0 +1,10 @@
+namespace: plantsuite
+
+resources:
+  - ../../../../base/plantsuite/golden-batch
+
+patches:
+  - target:
+      kind: Deployment
+      name: golden-batch
+    path: patches/deployment-ops.yaml

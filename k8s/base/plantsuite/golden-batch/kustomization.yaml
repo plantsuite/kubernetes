@@ -1,0 +1,27 @@
+namespace: plantsuite
+
+labels:
+  - pairs:
+      app: golden-batch
+      app.kubernetes.io/name: golden-batch
+    includeSelectors: true
+    includeTemplates: true
+
+resources:
+  - deployment.yaml
+  - hpa.yaml
+  - virtualservice.yaml
+  - pdb.yaml
+  - service.yaml
+
+configMapGenerator:
+  - name: golden-batch-appsettings
+    files:
+      - appsettings.json
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+images:
+  - name: plantsuite.azurecr.io/plantsuite-golden-batch
+    newTag: 0.2.0
