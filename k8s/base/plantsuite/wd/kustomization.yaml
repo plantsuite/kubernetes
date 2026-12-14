@@ -27,6 +27,6 @@ generatorOptions:
 
 images:
   - name: plantsuite.azurecr.io/wd-api
-    newTag: 3.11.1
+    newTag: 3.12.0
   - name: plantsuite.azurecr.io/plantsuite-wd
-    newTag: 3.6.1
+    newTag: 3.7.0

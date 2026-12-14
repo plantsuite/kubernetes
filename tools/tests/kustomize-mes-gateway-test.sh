@@ -4,7 +4,7 @@ set -euo pipefail
 ONPREM="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ONPREM"
 
-services=(wd mes production gateway)
+services=(wd mes production gateway workflows)
 overlays=(base demo production)
 
 expect_image_names_for() {
@@ -14,6 +14,7 @@ expect_image_names_for() {
     mes) printf '%s\n' "plantsuite.azurecr.io/plantsuite-mes:" ;;
     production) printf '%s\n' "plantsuite.azurecr.io/production-api:" ;;
     gateway) printf '%s\n' "plantsuite.azurecr.io/gateway-api:" "plantsuite.azurecr.io/plantsuite-gateway:" ;;
+    workflows) printf '%s\n' "plantsuite.azurecr.io/plantsuite-workflows:" "plantsuite.azurecr.io/plantsuite-workflows-studio:" ;;
   esac
 }
 
@@ -49,6 +50,28 @@ for svc in "${services[@]}"; do
         'appsettings_GatewayUrl: https://gateway-ui.plantsuite.local'; do
         echo "$rendered" | grep -qF "$link" || fail "$path missing $link"
       done
+    fi
+
+    if [[ "$svc" == "gateway" ]]; then
+      grep -q '^LocalAuth__Password=' k8s/base/plantsuite/gateway/appsettings.env \
+        && fail "gateway appsettings.env still has LocalAuth__Password"
+      grep -q '^LocalAuth__Password=' k8s/base/plantsuite/gateway/.env.secret \
+        || fail "gateway .env.secret missing LocalAuth__Password"
+      grep -qE '^[[:space:]]*-[[:space:]]*\.env\.secret$' k8s/base/plantsuite/gateway/kustomization.yaml \
+        || fail "gateway kustomization.yaml missing .env.secret in secretGenerator"
+      echo "$rendered" | grep -q 'name: plantsuite-gateway-env' \
+        || fail "$path missing secret plantsuite-gateway-env"
+      echo "$rendered" | grep -qE '^[[:space:]]+LocalAuth__Password:' \
+        || fail "$path rendered Secret missing LocalAuth__Password"
+    fi
+
+    if [[ "$svc" == "gateway" || "$svc" == "wd" || "$svc" == "workflows" ]]; then
+      echo "$rendered" | grep -q 'kind: PodDisruptionBudget' \
+        || fail "$path missing PodDisruptionBudget"
+      echo "$rendered" | grep -qE '^[[:space:]]+maxUnavailable: 1$' \
+        || fail "$path PDB missing maxUnavailable: 1"
+      echo "$rendered" | grep -qE '^[[:space:]]+minAvailable:' \
+        && fail "$path PDB still has minAvailable"
     fi
 
     if echo "$rendered" | grep -Eq 'mes\.dev|\.dev\.plantsuite\.com|mqttdev\.plantsuite\.com'; then

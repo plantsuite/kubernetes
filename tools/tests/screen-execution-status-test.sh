@@ -33,4 +33,13 @@ real_clear_step_failure
 [[ -z "$RESUME_STATE_ERROR" ]]
 [[ -z "$RESUME_STATE_DETAIL" ]]
 
+log=$(mktemp)
+trap 'rm -f "$REAL_STATUS_DETAIL_CACHE_FILE" "$log"' EXIT
+REAL_EXEC_LOG_FILE=""
+real_exec_log "nao deve gravar"
+[[ ! -s "$log" ]]
+REAL_EXEC_LOG_FILE="$log"
+real_exec_log "linha-de-log"
+[[ "$(cat "$log")" == "linha-de-log" ]]
+
 printf 'screen execution status tests passed\n'

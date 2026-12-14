@@ -89,7 +89,12 @@ resume_state_sanitize_detail() {
   value=${value//$'\r'/ }
   value=${value//$'\n'/ }
   value=${value//$'\t'/ }
-  value=$(LC_ALL=C printf '%s' "$value" | tr -cd '[:print:] ')
+  # Filtro byte-a-byte: remove apenas caracteres de controle (0x00-0x1F e 0x7F)
+  # e mantém os bytes >= 0x80, preservando UTF-8/acentos. O filtro anterior,
+  # `tr -cd '[:print:]'`, descartava todo byte não-ASCII e destroçava a
+  # mensagem: "Instalação cancelada pelo usuário" era persistida como
+  # "Instalao cancelada pelo usurio".
+  value=$(printf '%s' "$value" | LC_ALL=C tr -cd '\40-\176\200-\377')
   printf '%s' "${value:0:1024}"
 }
 

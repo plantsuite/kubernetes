@@ -8,6 +8,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/metrics-server-tls-fix.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/k8s-wait.sh"
 # shellcheck source=secrets.sh
 source "$(dirname "${BASH_SOURCE[0]}")/secrets.sh"
+# shellcheck source=exec-log.sh
+source "$(dirname "${BASH_SOURCE[0]}")/exec-log.sh"
 
 # No fluxo TUI não usamos prompts interativos de timeout nas funções wait_*.
 # Falhas de readiness devem retornar erro para o usuário decidir (retry/cancel).
@@ -298,6 +300,13 @@ real_apply_kustomize_path() {
       return 0
     fi
 
+    # A saída do kubectl é capturada em error_output (nunca chega ao stdout do
+    # passo); sem este registro o install-*.log ficaria vazio na falha.
+    real_exec_log "[${name}] tentativa ${attempt}/${max_retries} falhou (exit ${exit_code})"
+    if [[ -n "$error_output" ]]; then
+      real_exec_log "$error_output"
+    fi
+
     if echo "$error_output" | grep -q "error: accumulating resources:"; then
       REAL_LAST_ERROR="Erro de configuração do kustomize em $name"
       REAL_LAST_DETAIL="$error_output"
@@ -325,6 +334,7 @@ real_apply_kustomize_path() {
 
     REAL_LAST_ERROR="Falha ao aplicar $name após $max_retries tentativas"
     REAL_LAST_DETAIL="$error_output"
+    real_exec_log "[${name}] ${REAL_LAST_ERROR}"
     return 30
   done
 }

@@ -18,6 +18,7 @@ secretGenerator:
   - name: plantsuite-gateway-env
     envs:
       - appsettings.env
+      - .env.secret
 
 configMapGenerator:
   - name: gateway-appsettings
@@ -29,6 +30,6 @@ generatorOptions:
 
 images:
   - name: plantsuite.azurecr.io/gateway-api
-    newTag: 3.5.1
+    newTag: 3.6.0
   - name: plantsuite.azurecr.io/plantsuite-gateway
     newTag: 3.1.2

@@ -61,6 +61,24 @@ get_env_value() {
   grep -E "^${key}=" "$file" 2>/dev/null | head -n1 | cut -d'=' -f2- | tr -d '\r' || true
 }
 
+# Remove uma chave de um arquivo .env (no-op se o arquivo ou a chave não existir)
+remove_env_key() {
+  local file="$1"
+  local key="$2"
+  local status
+
+  [ -f "$file" ] || return 0
+  export _AWK_KEY="$key"
+  awk \
+    'BEGIN{key=ENVIRON["_AWK_KEY"]}
+     $0 ~ ("^"key"=") {next}
+     {print}' \
+    "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+  status=$?
+  unset _AWK_KEY
+  return "$status"
+}
+
 # Lê uma chave de Secret do Kubernetes (retorna vazio em falha/ausência)
 get_k8s_secret_value() {
   local namespace="$1"
@@ -523,11 +541,28 @@ inject_workflows_gateway_identity() {
   klog "Workflows Gateway:ServiceName=${service_name} Gateway:InstanceId=${instance_id}"
 }
 
+migrate_gateway_password_to_secret_file() {
+  local gw_env_file="k8s/base/plantsuite/gateway/appsettings.env"
+  local gw_secret_file="k8s/base/plantsuite/gateway/.env.secret"
+  local leftover
+
+  leftover=$(get_env_value "$gw_env_file" "LocalAuth__Password")
+  if [ -n "$leftover" ] && [ -z "$(get_env_value "$gw_secret_file" "LocalAuth__Password")" ]; then
+    set_env_value "$gw_secret_file" "LocalAuth__Password" "$leftover" || return $?
+  fi
+  remove_env_key "$gw_env_file" "LocalAuth__Password" || return $?
+}
+
 update_gateway_env() {
   local gw_env_file="k8s/base/plantsuite/gateway/appsettings.env"
+  local gw_secret_file="k8s/base/plantsuite/gateway/.env.secret"
 
   klog "Atualizando secrets do gateway..."
+  mkdir -p k8s/base/plantsuite/gateway
+  [ -f "$gw_secret_file" ] || printf 'LocalAuth__Password=\n' > "$gw_secret_file"
   sanitize_env_file "$gw_env_file"
+  sanitize_env_file "$gw_secret_file"
+  migrate_gateway_password_to_secret_file || return $?
 
   local instance_id instance_name localauth_user
   instance_id=$(get_env_value "$gw_env_file" "Instance__Id")
@@ -549,13 +584,14 @@ update_gateway_env() {
 
   [ -z "$localauth_user" ] && localauth_user="admin"
 
-  generate_secure_password "$gw_env_file" "LocalAuth__Password"
+  generate_secure_password "$gw_secret_file" "LocalAuth__Password"
 
   set_env_value "$gw_env_file" "Instance__Id" "$instance_id"
   set_env_value "$gw_env_file" "Instance__Name" "$instance_name"
   set_env_value "$gw_env_file" "LocalAuth__Username" "$localauth_user"
 
   klog "Arquivo atualizado: $gw_env_file"
+  klog "Arquivo atualizado: $gw_secret_file"
   inject_workflows_gateway_identity || return $?
 }
 
@@ -681,9 +717,15 @@ hydrate_plantsuite_deps_update() {
 
 hydrate_gateway_secrets_update() {
   local gw_env_file="k8s/base/plantsuite/gateway/appsettings.env"
+  local gw_secret_file="k8s/base/plantsuite/gateway/.env.secret"
   local ns="plantsuite"
   local secret="plantsuite-gateway-env"
   local key value
+
+  mkdir -p k8s/base/plantsuite/gateway
+  [ -f "$gw_secret_file" ] || printf 'LocalAuth__Password=\n' > "$gw_secret_file"
+  migrate_gateway_password_to_secret_file || return $?
+  _HYDRATE_CTX="gateway"
 
   for key in Instance__Name LocalAuth__Username Instance__Id LocalAuth__Password; do
     value=""
@@ -697,6 +739,7 @@ hydrate_gateway_secrets_update() {
           [ -n "$value" ] || value="plantsuite-gateway"
           klog "Gateway: ${key} ausente no Secret; valor preenchido para a atualização."
         fi
+        set_env_value "$gw_env_file" "$key" "$value" || return $?
         ;;
       LocalAuth__Username)
         if [ -z "$value" ]; then
@@ -704,26 +747,22 @@ hydrate_gateway_secrets_update() {
           [ -n "$value" ] || value="admin"
           klog "Gateway: ${key} ausente no Secret; valor preenchido para a atualização."
         fi
+        set_env_value "$gw_env_file" "$key" "$value" || return $?
         ;;
       Instance__Id)
         if [ -z "$value" ]; then
           value=$(generate_gateway_instance_id) || return $?
           klog "Gateway: ${key} ausente no Secret; valor preenchido para a atualização."
         fi
+        set_env_value "$gw_env_file" "$key" "$value" || return $?
         ;;
       LocalAuth__Password)
-        if [ -z "$value" ]; then
-          set_env_value "$gw_env_file" "$key" "" || return $?
-          generate_secure_password "$gw_env_file" "$key" || return $?
-          value=$(get_env_value "$gw_env_file" "$key")
-          klog "Gateway: ${key} ausente no Secret; valor preenchido para a atualização."
-        fi
+        hydrate_kv "$ns" "$secret" "$key" "$gw_secret_file" || return $?
         ;;
     esac
-    set_env_value "$gw_env_file" "$key" "$value"
   done
 
-  klog "Hidratado: $gw_env_file (a partir de ${ns}/${secret})"
+  klog "Hidratado: $gw_env_file e $gw_secret_file (a partir de ${ns}/${secret})"
   inject_workflows_gateway_identity || return $?
 }
 
@@ -851,9 +890,16 @@ reset_plantsuite_env_file() {
 }
 
 reset_gateway_env_file() {
-  local file="k8s/base/plantsuite/gateway/appsettings.env"
-  [ -f "$file" ] || return 0
-  set_env_value "$file" "LocalAuth__Password" ""
+  local env_file="k8s/base/plantsuite/gateway/appsettings.env"
+  local secret_file="k8s/base/plantsuite/gateway/.env.secret"
+  local status=0
+  if [ -f "$secret_file" ]; then
+    set_env_value "$secret_file" "LocalAuth__Password" "" || status=1
+  fi
+  if [ -f "$env_file" ]; then
+    remove_env_key "$env_file" "LocalAuth__Password" || status=1
+  fi
+  return "$status"
 }
 
 reset_managed_secrets_files() {

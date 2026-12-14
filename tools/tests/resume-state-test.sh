@@ -88,6 +88,13 @@ MOCK_KUBECTL_MODE=save
 resume_state_mark_failed failed $'erro\ncompleto' "$(printf 'x%.0s' {1..1100})"
 saved_args=$(<"$calls")
 [[ "$saved_args" == *"--from-literal=error=erro completo"* ]]
+
+: > "$calls"
+resume_state_mark_failed failed "Instalação cancelada pelo usuário" "detalhe com ção"
+saved_args=$(<"$calls")
+[[ "$saved_args" == *"--from-literal=error=Instalação cancelada pelo usuário"* ]]
+[[ "$saved_args" == *"detalhe com ção"* ]]
+[[ "$saved_args" != *"Instalao"* ]]
 detail=${saved_args#*--from-literal=detail=}
 detail=${detail%%$'\n'*}
 [[ ${#detail} -le 1024 ]]

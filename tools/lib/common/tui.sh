@@ -205,14 +205,18 @@ tui_wait_min_size() {
         printf '  Tamanho atual   : %dx%d\n' "$cols" "$lines"
         printf '  Minimo necessario: %dx%d\n\n' "$TUI_MIN_COLS" "$TUI_MIN_LINES"
         printf 'Redimensione a janela do terminal para continuar.\n'
-        printf 'Aperte \033[1m q \033[0m para usar o modo texto.\n'
+        printf 'Aperte \033[1m t \033[0m para usar o modo texto e \033[1m q \033[0m para sair.\n'
 
         # Espera por input ou redimensionamento
         local key
         IFS= read -rsn1 -t 1 key 2>/dev/null || true
-        if [[ "$key" == "q" || "$key" == "Q" ]]; then
+        if [[ "$key" == "t" || "$key" == "T" ]]; then
             TUI_PLAIN=1
             return 1
+        fi
+        if [[ "$key" == "q" || "$key" == "Q" ]]; then
+            # Sair do instalador: encerra com código 0 (mesmo comportamento do q na TUI).
+            exit 0
         fi
 
         cols=$(tput cols 2>/dev/null || echo 80)
@@ -558,7 +562,7 @@ run_plain_menu() {
     echo ""
     local choice
     while true; do
-        read -rp "Digite o número do contexto (R=limpar secrets locais): " choice
+        read -rp "Digite o número do contexto (R=limpar secrets locais Q=sair): " choice
         if [[ "$choice" =~ ^[rR]$ ]] && [[ -n "${TUI_KEY_HANDLER:-}" ]] && declare -F "$TUI_KEY_HANDLER" >/dev/null 2>&1; then
             "$TUI_KEY_HANDLER" "r"
             continue

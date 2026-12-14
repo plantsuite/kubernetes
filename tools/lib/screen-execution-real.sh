@@ -5,6 +5,8 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common/tui.sh
 source "$SCRIPT_DIR/common/tui.sh"
+# shellcheck source=exec-log.sh
+source "$SCRIPT_DIR/exec-log.sh"
 
 declare -a REAL_STEP_STATUS=()
 REAL_EXEC_RESULT="success"
@@ -598,6 +600,7 @@ run_screen_execution_real() {
       REAL_CURRENT_STEP_INDEX="$i"
       REAL_COMPLETED_STEPS="$completed"
       real_set_status_detail "Iniciando ${REAL_STEP_LABELS[$i]}..."
+      real_exec_log "===== $(date '+%Y-%m-%d %H:%M:%S') ${REAL_STEP_LABELS[$i]} (${REAL_STEP_IDS[$i]}) ====="
       draw_real_execution_screen "$completed" "$i" "$REAL_CURRENT_DETAIL"
       start_real_activity_spinner
 
@@ -621,6 +624,11 @@ run_screen_execution_real() {
         fi
         input_flush
         local failure_detail="${REAL_LAST_DETAIL:-$REAL_LAST_ERROR}"
+        real_exec_log "[ERRO] ${REAL_STEP_LABELS[$i]}"
+        real_exec_log "Motivo: ${REAL_EXEC_ERROR}"
+        if [[ -n "${failure_detail:-}" && "$failure_detail" != "$REAL_EXEC_ERROR" ]]; then
+          real_exec_log "Detalhe: ${failure_detail}"
+        fi
         while true; do
           draw_real_execution_screen "$completed" "$i" "$failure_detail" "failure"
           local key
@@ -636,6 +644,7 @@ run_screen_execution_real() {
               REAL_CURRENT_STEP_INDEX="$i"
               REAL_COMPLETED_STEPS="$completed"
               real_set_status_detail "Reexecutando ${REAL_STEP_LABELS[$i]}..."
+              real_exec_log "[RETRY] reexecutando ${REAL_STEP_LABELS[$i]}"
               start_real_activity_spinner
               if [[ "${UPDATE_MODE:-false}" != "true" ]] && ! real_persist_resume_state resume_state_mark_step_running "${REAL_STEP_IDS[$i]}"; then
                 stop_real_activity_spinner
@@ -653,6 +662,7 @@ run_screen_execution_real() {
                 REAL_STEP_STATUS[$i]="success"
                 completed=$((completed + 1))
                 real_clear_step_failure
+                real_exec_log "[OK] ${REAL_STEP_LABELS[$i]}"
                 if [[ "${UPDATE_MODE:-false}" != "true" ]] && ! real_persist_resume_state resume_state_mark_step_complete "${REAL_STEP_IDS[$i]}"; then
                   REAL_STEP_STATUS[$i]="failed"
                   REAL_EXEC_RESULT="failed"
@@ -666,6 +676,11 @@ run_screen_execution_real() {
               REAL_STEP_STATUS[$i]="failed"
               REAL_EXEC_ERROR="${REAL_LAST_ERROR:-${REAL_LAST_DETAIL:-Falha na etapa ${REAL_STEP_LABELS[$i]}}}"
               failure_detail="${REAL_LAST_DETAIL:-$REAL_LAST_ERROR}"
+              real_exec_log "[ERRO] ${REAL_STEP_LABELS[$i]} (após retry)"
+              real_exec_log "Motivo: ${REAL_EXEC_ERROR}"
+              if [[ -n "${failure_detail:-}" && "$failure_detail" != "$REAL_EXEC_ERROR" ]]; then
+                real_exec_log "Detalhe: ${failure_detail}"
+              fi
               if [[ "${UPDATE_MODE:-false}" != "true" ]] && ! real_persist_resume_state resume_state_mark_failed failed "$REAL_EXEC_ERROR" "$failure_detail"; then
                 failure_detail="$REAL_LAST_ERROR"
                 REAL_EXEC_RESULT="failed"
@@ -688,6 +703,7 @@ run_screen_execution_real() {
         stop_real_activity_spinner
         REAL_STEP_STATUS[$i]="success"
         completed=$((completed + 1))
+        real_exec_log "[OK] ${REAL_STEP_LABELS[$i]}"
         if [[ "${UPDATE_MODE:-false}" != "true" ]] && ! real_persist_resume_state resume_state_mark_step_complete "${REAL_STEP_IDS[$i]}"; then
           REAL_EXEC_RESULT="failed"
           break
@@ -709,6 +725,11 @@ run_screen_execution_real() {
         REAL_EXEC_RESULT="failed"
       fi
     fi
+  fi
+
+  real_exec_log "===== $(date '+%Y-%m-%d %H:%M:%S') resultado: ${REAL_EXEC_RESULT} ====="
+  if [[ "$REAL_EXEC_RESULT" != "success" && -n "${REAL_EXEC_ERROR:-}" ]]; then
+    real_exec_log "Erro final: ${REAL_EXEC_ERROR}"
   fi
 
   draw_real_result_screen

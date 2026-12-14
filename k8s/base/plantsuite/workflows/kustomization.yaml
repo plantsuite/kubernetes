@@ -10,6 +10,7 @@ labels:
 resources:
   - deployment.yaml
   - virtualservice.yaml
+  - pdb.yaml
   - service.yaml
 
 configMapGenerator:
@@ -23,7 +24,7 @@ generatorOptions:
 
 images:
   - name: plantsuite.azurecr.io/plantsuite-workflows
-    newTag: 3.15.1
+    newTag: 3.16.0
   - name: plantsuite.azurecr.io/plantsuite-workflows-studio
     newTag: 3.0.1
 
