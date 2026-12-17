@@ -24,4 +24,4 @@ generatorOptions:
 
 images:
   - name: plantsuite.azurecr.io/plantsuite-iot-portal
-    newTag: 0.117.0
+    newTag: 0.118.0
