@@ -24,7 +24,7 @@ generatorOptions:
 
 images:
   - name: plantsuite.azurecr.io/plantsuite-workflows
-    newTag: 3.18.1
+    newTag: 3.18.2
   - name: plantsuite.azurecr.io/plantsuite-workflows-studio
     newTag: 3.0.1
 

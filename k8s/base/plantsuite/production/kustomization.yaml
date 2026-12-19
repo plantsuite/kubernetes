@@ -25,4 +25,4 @@ generatorOptions:
 
 images:
   - name: plantsuite.azurecr.io/production-api
-    newTag: 3.13.1
+    newTag: 3.13.2
