@@ -1,6 +1,9 @@
 - op: replace
   path: /spec/template/spec/containers/0/resources
   value: {}
-- op: replace
-  path: /spec/template/spec/containers/1/resources
-  value: {}
+# O Redis do demo tem um nó só: nenhuma réplica pode confirmar os eventos aceitos.
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: Runtime__ConfirmReplicas
+    value: "0"

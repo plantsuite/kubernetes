@@ -14,7 +14,7 @@ expect_image_names_for() {
     mes) printf '%s\n' "plantsuite.azurecr.io/plantsuite-mes:" ;;
     production) printf '%s\n' "plantsuite.azurecr.io/production-api:" ;;
     gateway) printf '%s\n' "plantsuite.azurecr.io/gateway-api:" "plantsuite.azurecr.io/plantsuite-gateway:" ;;
-    workflows) printf '%s\n' "plantsuite.azurecr.io/plantsuite-workflows:" "plantsuite.azurecr.io/plantsuite-workflows-studio:" ;;
+    workflows) printf '%s\n' "plantsuite.azurecr.io/plantsuite-workflows:" ;;
   esac
 }
 
@@ -46,7 +46,7 @@ for svc in "${services[@]}"; do
 
     if [[ "$svc" == "mes" ]]; then
       for link in 'appsettings_WdUrl: https://wd-ui.plantsuite.local' \
-        'appsettings_WorkflowsUrl: https://workflows-ui.plantsuite.local' \
+        'appsettings_WorkflowsUrl: https://portal.plantsuite.local/fluxos' \
         'appsettings_GatewayUrl: https://gateway-ui.plantsuite.local'; do
         echo "$rendered" | grep -qF "$link" || fail "$path missing $link"
       done
@@ -91,7 +91,37 @@ for svc in "${services[@]}"; do
     if echo "$image_lines" | grep -q ':latest'; then
       fail "$path still renders :latest image tags"
     fi
+
+    if [[ "$svc" == "workflows" ]]; then
+      echo "$rendered" | grep -qE '^[[:space:]]+- workflows\.plantsuite\.local$' \
+        || fail "$path missing host workflows.plantsuite.local"
+      echo "$rendered" | grep -qF '"CollectionPrefixTag": "wfl"' \
+        || fail "$path missing Mongo CollectionPrefixTag wfl"
+      # Só o demo tem Redis sem réplica; nos demais a confirmação por réplica fica ligada.
+      if [[ "$overlay" == "demo" ]]; then
+        echo "$rendered" | grep -A1 -F 'name: Runtime__ConfirmReplicas' | grep -qF 'value: "0"' \
+          || fail "$path must set Runtime__ConfirmReplicas to 0"
+      else
+        echo "$rendered" | grep -qF 'Runtime__ConfirmReplicas' \
+          && fail "$path must not set Runtime__ConfirmReplicas"
+      fi
+    fi
   done
+done
+
+for overlay in "${overlays[@]}"; do
+  path=$(path_for "$overlay" portal)
+  rendered=$(kubectl kustomize "$path") || fail "kubectl kustomize $path"
+  echo "$rendered" | grep -qF 'appsettings_ApiUrl__Workflows: https://workflows.plantsuite.local/api/v1' \
+    || fail "$path missing appsettings_ApiUrl__Workflows"
+done
+
+for overlay in "${overlays[@]}"; do
+  [[ "$overlay" == "base" ]] && path=k8s/base/redis || path="k8s/overlays/$overlay/redis"
+  rendered=$(kubectl kustomize "$path") || fail "kubectl kustomize $path"
+  # o YAML quebra as linhas longas do script: junta antes de procurar
+  grep -qF 'maxmemory-policy volatile-lru' <<<"$(tr -d '\\' <<<"$rendered" | tr -s ' \n' ' ')" \
+    || fail "$path must evict only keys with a TTL"
 done
 
 rabbitmq_rendered=$(kubectl kustomize k8s/base/rabbitmq/plantsuite-rmq) || fail "kubectl kustomize rabbitmq"

@@ -34,7 +34,8 @@ if [ -n "${MEMORY_LIMIT}" ]; then
     *)  MEMORY_MB=$(awk "BEGIN {print int(${VALUE} / 1024 / 1024 * 0.8)}") ;;  # Assuma bytes se não houver unidade
   esac
   echo "maxmemory ${MEMORY_MB}mb" >> /tmp/redis.conf
-  echo "maxmemory-policy allkeys-lru" >> /tmp/redis.conf
+  # O serviço workflows guarda execuções e esperas em chaves sem TTL: só chaves com TTL podem ser descartadas
+  echo "maxmemory-policy volatile-lru" >> /tmp/redis.conf
 fi
 
 if [ "${REPLICAS}" -eq "1" ]; then

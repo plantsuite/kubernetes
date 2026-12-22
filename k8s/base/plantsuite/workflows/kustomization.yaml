@@ -9,6 +9,7 @@ labels:
 
 resources:
   - deployment.yaml
+  - hpa.yaml
   - virtualservice.yaml
   - pdb.yaml
   - service.yaml
@@ -17,14 +18,10 @@ configMapGenerator:
   - name: workflows-appsettings
     files:
       - appsettings.json
-      - appsettings-ui.json
 
 generatorOptions:
   disableNameSuffixHash: true
 
 images:
   - name: plantsuite.azurecr.io/plantsuite-workflows
-    newTag: 3.18.2
-  - name: plantsuite.azurecr.io/plantsuite-workflows-studio
-    newTag: 3.0.1
-
+    newTag: 0.1.0

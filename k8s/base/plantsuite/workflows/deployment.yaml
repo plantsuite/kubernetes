@@ -5,6 +5,7 @@ metadata:
 spec:
   template:
     spec:
+      automountServiceAccountToken: false
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -19,97 +20,14 @@ spec:
         - name: workflows
           image: plantsuite.azurecr.io/plantsuite-workflows:latest
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1654
+            runAsGroup: 1654
           ports:
             - name: http
-              containerPort: 8081
-              protocol: TCP
-          envFrom:
-            - secretRef:
-                name: plantsuite-env
-          env:
-            - name: NODE_NAME
-              valueFrom:
-                fieldRef:
-                  apiVersion: v1
-                  fieldPath: spec.nodeName
-            - name: POD_NAME
-              valueFrom:
-                fieldRef:
-                  apiVersion: v1
-                  fieldPath: metadata.name
-            - name: POD_NAMESPACE
-              valueFrom:
-                fieldRef:
-                  apiVersion: v1
-                  fieldPath: metadata.namespace
-            - name: POD_IP
-              valueFrom:
-                fieldRef:
-                  apiVersion: v1
-                  fieldPath: status.podIP
-            - name: POD_SERVICE_ACCOUNT
-              valueFrom:
-                fieldRef:
-                  apiVersion: v1
-                  fieldPath: spec.serviceAccountName
-            - name: DOTNET_SYSTEM_NET_HTTP_USESOCKETSHTTPHANDLER
-              value: "0"
-            - name: SSL_CERT_FILE
-              value: /etc/ssl/certs/ca-certificates.crt
-          resources:
-            requests:
-              cpu: 100m
-              memory: 512Mi
-            limits:
-              cpu: 500m
-              memory: 512Mi
-          startupProbe:
-            httpGet:
-              path: /health
-              port: http
-              scheme: HTTP
-            initialDelaySeconds: 10
-            timeoutSeconds: 3
-            periodSeconds: 3
-            successThreshold: 1
-            failureThreshold: 30
-          readinessProbe:
-            httpGet:
-              path: /health
-              port: http
-              scheme: HTTP
-            initialDelaySeconds: 5
-            timeoutSeconds: 3
-            periodSeconds: 10
-            successThreshold: 1
-            failureThreshold: 3
-          livenessProbe:
-            httpGet:
-              path: /health/live
-              port: http
-              scheme: HTTP
-            initialDelaySeconds: 30
-            timeoutSeconds: 3
-            periodSeconds: 20
-            successThreshold: 1
-            failureThreshold: 5
-          volumeMounts:
-            - name: appsettings
-              readOnly: true
-              mountPath: /app/appsettings.json
-              subPath: appsettings.json
-            - name: license
-              readOnly: true
-              mountPath: /etc/plantsuite
-            - name: ca-certificates
-              mountPath: /etc/ssl/certs/ca-certificates.crt
-              subPath: ca.crt
-              readOnly: true
-        - name: workflows-ui
-          image: plantsuite.azurecr.io/plantsuite-workflows-studio:latest
-          imagePullPolicy: IfNotPresent
-          ports:
-            - name: http-ui
               containerPort: 8080
               protocol: TCP
           envFrom:
@@ -152,40 +70,41 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
-          livenessProbe:
+          startupProbe:
             httpGet:
               path: /health
-              port: http-ui
+              port: http
+              scheme: HTTP
+            initialDelaySeconds: 15
+            timeoutSeconds: 3
+            periodSeconds: 3
+            successThreshold: 1
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
               scheme: HTTP
             initialDelaySeconds: 5
             timeoutSeconds: 3
             periodSeconds: 10
             successThreshold: 1
             failureThreshold: 3
-          readinessProbe:
+          livenessProbe:
             httpGet:
-              path: /health
-              port: http-ui
+              path: /health/live
+              port: http
               scheme: HTTP
+            initialDelaySeconds: 30
             timeoutSeconds: 3
-            periodSeconds: 3
+            periodSeconds: 20
             successThreshold: 1
-            failureThreshold: 3
-          startupProbe:
-            httpGet:
-              path: /health
-              port: http-ui
-              scheme: HTTP
-            initialDelaySeconds: 10
-            timeoutSeconds: 3
-            periodSeconds: 10
-            successThreshold: 1
-            failureThreshold: 30
+            failureThreshold: 5
           volumeMounts:
             - name: appsettings
               readOnly: true
-              mountPath: /usr/share/nginx/html/appsettings.json
-              subPath: appsettings-ui.json
+              mountPath: /app/appsettings.json
+              subPath: appsettings.json
             - name: license
               readOnly: true
               mountPath: /etc/plantsuite
@@ -200,8 +119,6 @@ spec:
             items:
               - key: appsettings.json
                 path: appsettings.json
-              - key: appsettings-ui.json
-                path: appsettings-ui.json
         - name: license
           secret:
             secretName: plantsuite-license

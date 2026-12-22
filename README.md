@@ -108,6 +108,17 @@ Notas:
 - Em modo atualização, selecionar pelo menos um serviço PlantSuite para aplicar (por exemplo `dashboards`, `timeseries-buffer` ou `timeseries-mqtt`) faz o instalador incluir `plantsuite-base`, o que atualiza o Secret `plantsuite-env` antes de reaplicar/reiniciar os serviços selecionados.
 - **Ambiente recomendado**: Linux e macOS são os ambientes recomendados para executar o instalador. No Windows, use WSL2 (Windows Subsystem for Linux) para melhor performance da interface TUI. Git Bash (MSYS2) é suportado, mas a renderização da TUI pode ser mais lenta devido às limitações de emulação de terminal.
 
+### Atualização de instalações com o Workflows antigo (Elsa)
+
+O serviço `workflows` foi substituído por um motor novo, aberto no portal em **Fluxos**. Os fluxos antigos não são migrados. Antes de atualizar:
+
+1. Se o `git pull` recusar por causa de `k8s/base/plantsuite/workflows/appsettings.json` (alterado pelo instalador antigo), descarte a alteração local: `git checkout -- k8s/base/plantsuite/workflows/appsettings.json`.
+2. No modo atualização, aplique `redis` junto com `workflows`: o motor novo precisa da nova política de memória do Redis.
+3. Confira se o pod tem só o container `workflows`: `kubectl -n plantsuite get deploy workflows -o jsonpath='{.spec.template.spec.containers[*].name}'`. Se aparecer também o Studio, remova o Deployment (`kubectl -n plantsuite delete deploy workflows`) e aplique `workflows` de novo.
+4. Em tenants que já existiam, só o proprietário abre Fluxos até que os papéis "Visualização de Fluxos" e "Edição de Fluxos" sejam criados no Keycloak. Peça ao suporte da PlantSuite.
+
+O instalador não remove o que o Elsa deixou: o VirtualService `workflows-ui`, o banco Mongo `ps-workflows` e as filas RabbitMQ `plantsuite-workflows_*`. As filas continuam acumulando mensagens até serem removidas. Não remova as filas `plantsuite-workflow-engine_*`: elas são do motor novo.
+
 ## Acesso aos Serviços
 
 Após a instalação, os serviços são expostos via Istio Gateway com os seguintes domínios:
@@ -131,8 +142,7 @@ Após a instalação, os serviços são expostos via Istio Gateway com os seguin
 - **API SPC**: `spc.plantsuite.local`
 - **API Golden Batch**: `gb.plantsuite.local`
 - **API Timeseries**: `timeseries.plantsuite.local`
-- **API Workflows**: `workflows.plantsuite.local`
-- **Workflows UI**: `workflows-ui.plantsuite.local`
+- **API Workflows (Fluxos)**: `workflows.plantsuite.local`
 - **API Control Stations**: `controlstations.plantsuite.local`
 
 ### Serviços MQTT
@@ -178,7 +188,6 @@ Adicione as entradas no arquivo `/etc/hosts` (Linux/macOS) ou `C:\Windows\System
 <INGRESS_IP> wd.plantsuite.local
 <INGRESS_IP> wd-ui.plantsuite.local
 <INGRESS_IP> workflows.plantsuite.local
-<INGRESS_IP> workflows-ui.plantsuite.local
 ```
 
 ### Confiar no Certificado SSL
