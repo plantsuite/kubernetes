@@ -30,6 +30,6 @@ generatorOptions:
 
 images:
   - name: plantsuite.azurecr.io/gateway-api
-    newTag: 3.9.0
+    newTag: 3.10.0
   - name: plantsuite.azurecr.io/plantsuite-gateway
-    newTag: 3.2.0
+    newTag: 3.3.0
