@@ -24,4 +24,4 @@ generatorOptions:
 
 images:
   - name: plantsuite.azurecr.io/plantsuite-notifications
-    newTag: 0.34.0
+    newTag: 0.35.0
