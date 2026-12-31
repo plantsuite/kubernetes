@@ -13,11 +13,15 @@ secretGenerator:
   - name: keycloak
     envs:
       - .env.secret
+    options:
+      disableNameSuffixHash: true
 
+# The name keeps its content hash: a new theme changes the Keycloak CR and rolls the pods. Under a fixed name the file changes below
+# running servers, and their login page answers 500 until a restart.
 configMapGenerator:
   - name: keycloak-ps-theme
     files:
-      - plantsuite-0.6.0-alpha.6.jar
+      - plantsuite-theme.jar
 
-generatorOptions:
-  disableNameSuffixHash: true
+configurations:
+  - keycloak-theme-name-reference.yaml

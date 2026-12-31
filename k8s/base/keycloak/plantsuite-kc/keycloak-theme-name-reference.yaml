@@ -1,0 +1,8 @@
+# Kustomize does not know the Keycloak CR: this makes its podTemplate follow the generated ConfigMap name.
+nameReference:
+  - kind: ConfigMap
+    version: v1
+    fieldSpecs:
+      - group: k8s.keycloak.org
+        kind: Keycloak
+        path: spec/unsupported/podTemplate/spec/volumes/configMap/name

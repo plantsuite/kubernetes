@@ -4,6 +4,13 @@ metadata:
   name: plantsuite-kc
 spec:
   instances: 3
+  additionalOptions:
+    # Theme of every realm that chooses none: master, and realms created before a theme type existed (the import never changes them).
+    - name: spi-theme--default
+      value: plantsuite
+    # The theme has no welcome page, and without one the root address answers 400.
+    - name: spi-theme--welcome-theme
+      value: keycloak
   cache:
     configMapFile:
       name: keycloak-cache-ispn

@@ -35,6 +35,8 @@ spec:
     editUsernameAllowed: false
     loginTheme: plantsuite
     accountTheme: plantsuite
+    adminTheme: plantsuite
+    emailTheme: plantsuite
     internationalizationEnabled: true
     supportedLocales:
       - pt-BR
